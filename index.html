@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <!-- Shared plans: your Supabase settings go on the next line. The app's Team page shows the exact line to paste. -->
-<script>window.BLOCK_BUILDER_SUPABASE={url:"https://rxwdghmkhxpwekfbavxa.supabase.co",anonKey:"sb_publishable_KhmFJFA8Tmdk3gjtjvjmTw_kHV5UAWT"};</script>
+<script>window.BLOCK_BUILDER_SUPABASE={url:"",anonKey:""};</script>
 <title>Marathon Block Builder</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -548,23 +548,27 @@ function paces(plan){
     else out[z.k]=per(z.d);
   }
   out.GOAL=T;
+  out.RACE=T/dist; // goal race pace, whatever the distance
   return out;
 }
 function splitMeters(n,u){n=parseFloat(n);u=(u||"m").toLowerCase();return u==="mi"?n*1609.344:(u==="k"||u==="km")?n*1000:n}
-const TOKEN=/\{(E|MP|HMP|T|10K|5K|MILE|GOAL)(?:\/([\d.]+)\s*(k|km|mi|m)?)?\}/gi;
+const TOKEN=/\{(E|MP|HMP|T|10K|5K|MILE|GOAL|RACE)(?:\/([\d.]+)\s*(k|km|mi|m)?)?\}/gi;
 function resolveText(text,P){
   // escapes text, then swaps pace codes for highlighted paces
   const s=esc(text);
   if(!P)return s;
+  // older race-day entries say {MP}; on race day that means goal race pace (matters for half-marathon plans)
+  const raceDay=/race day/i.test(text);
   return s.replace(TOKEN,(all,z,n,u)=>{
     z=z.toUpperCase();
+    if(z==="MP"&&raceDay)z="RACE";
     if(z==="GOAL")return `<span class="pz">${fmtSec(P.GOAL)}</span>`;
     let v=P[z];
     if(n){
       const m=splitMeters(n,u),f=x=>fmtSec(x*m/1609.344);
-      return `<span class="pz" title="${z} pace">${Array.isArray(v)?f(v[0])+"–"+f(v[1]):f(v)}</span>`;
+      return `<span class="pz" title="${z==="RACE"?"Race":z} pace">${Array.isArray(v)?f(v[0])+"–"+f(v[1]):f(v)}</span>`;
     }
-    return `<span class="pz" title="${z} pace">${Array.isArray(v)?fmtSec(v[0],1)+"–"+fmtSec(v[1],1):fmtSec(v,1)}/mi</span>`;
+    return `<span class="pz" title="${z==="RACE"?"Race":z} pace">${Array.isArray(v)?fmtSec(v[0],1)+"–"+fmtSec(v[1],1):fmtSec(v,1)}/mi</span>`;
   });
 }
 const plainText=(text,P)=>{const d=document.createElement("div");d.innerHTML=resolveText(text,P);return d.textContent};
@@ -623,7 +627,7 @@ function raceWeekDays(plan){
   const r=dow(toD(plan.raceDate)),d=Array(7).fill("Easy");
   for(let i=0;i<7;i++){
     if(i>r)d[i]="Rest";
-    else if(i===r)d[i]="RACE DAY\nGoal {GOAL} · {MP}";
+    else if(i===r)d[i]="RACE DAY\nGoal {GOAL} · {RACE}";
     else if(i===r-1)d[i]="Shakeout 3mi + strides\nTypical pre-race";
     else if(i===r-4)d[i]="Easy + strides";
   }
@@ -914,7 +918,7 @@ function stats(p,Pc){
   return `<div class="stats">
     <div class="stat"><span class="k">Race day</span><span class="v">${fmtD(r)}<small>${DAYS[dow(r)]}</small></span></div>
     <div class="stat"><span class="k">Countdown</span><span class="v">${togo}</span></div>
-    <div class="stat"><span class="k">Goal pace</span><span class="v">${Pc?fmtSec(Pc.MP,1):"—"}<small>/mi</small></span></div>
+    <div class="stat"><span class="k">Goal pace</span><span class="v">${Pc?fmtSec(Pc.RACE,1):"—"}<small>/mi</small></span></div>
     <div class="stat"><span class="k">Length</span><span class="v">${p.weeks.length}<small>weeks</small></span></div>
     <div class="stat"><span class="k">Peak week</span><span class="v">${peak||"—"}<small>mi</small></span></div>
     <div class="stat"><span class="k">Block total</span><span class="v">${tot.toLocaleString()}<small>mi</small></span></div>
@@ -928,7 +932,7 @@ function paceTable(Pc){
     return `<tr><td>${z.name} <span class="code">{${z.k}}</span></td><td>${Array.isArray(v)?`${fmtSec(v[0],1)}–${fmtSec(v[1],1)}`:fmtSec(v,1)}</td><td>${f(v,1000)}</td>${z.k==="E"?"<td>—</td><td>—</td>":`<td>${f(v,400)}</td><td>${f(v,800)}</td>`}</tr>`;
   }).join("");
   return `<div class="pace-scroll"><table class="paces num"><thead><tr><th>Zone · code</th><th>/mi</th><th>/km</th><th>400</th><th>800</th></tr></thead><tbody>${rows}</tbody></table></div>
-  <p class="hint" style="margin-top:10px">Type a code in any workout and it shows the pace for the current goal time. Add a distance for splits: <span class="code">{5K/400}</span> <span class="code">{HMP/1k}</span> <span class="code">{MP/1mi}</span>. Change the goal and every workout updates.</p>`;
+  <p class="hint" style="margin-top:10px">Type a code in any workout and it shows the pace for the current goal time. Add a distance for splits: <span class="code">{5K/400}</span> <span class="code">{HMP/1k}</span> <span class="code">{MP/1mi}</span>. <span class="code">{RACE}</span> is goal race pace for this plan's distance. Change the goal and every workout updates.</p>`;
 }
 // Accept a Strava activity URL (or a bare activity id); null means it isn't one.
 function stravaUrl(v){
@@ -1254,7 +1258,7 @@ function commitEditor(){
 }
 function showTray(){
   const p=P(),Pc=paces(p);
-  const toks=[["{E}","easy"],["{MP}","marathon"],["{HMP}","half"],["{T}","threshold"],["{10K}",""],["{5K}",""],["{MILE}",""],["{5K/400}",""],["{10K/800}",""],["{HMP/1k}",""],["{MILE/200}",""],["{GOAL}",""]];
+  const toks=[["{E}","easy"],["{MP}","marathon"],["{HMP}","half"],["{T}","threshold"],["{10K}",""],["{5K}",""],["{MILE}",""],["{5K/400}",""],["{10K/800}",""],["{HMP/1k}",""],["{MILE/200}",""],["{RACE}","race"],["{GOAL}",""]];
   $("#layer").innerHTML=`<div class="tray" id="tray"><div class="tray-in"><span class="lbl">Insert pace</span>${toks.map(([t,l])=>`<button class="tok" data-tok="${t}" type="button">${t}<b>${Pc?plainText(t,Pc).replace("/mi",""):l}</b></button>`).join("")}<span class="lbl" style="margin-left:auto">Esc cancels · ⌘/Ctrl+Enter saves</span></div></div>`;
 }
 function hideTray(){const t=$("#tray");if(t)t.remove()}
@@ -1345,7 +1349,7 @@ document.addEventListener("change",e=>{
     if(f==="start"||f==="raceDate"){
       if(toD(p.raceDate)<toD(p.start)){p[f]=before;t.value=before;toast("Race date must be after the start date");return}
       const msg=resize(p);
-      if(f==="raceDate"){const last=p.weeks[p.weeks.length-1];if(last&&last.days.some(x=>/race day/i.test(x))){last.days=last.days.map(x=>/race day/i.test(x)?"Easy":x);last.days[dow(toD(p.raceDate))]="RACE DAY\nGoal {GOAL} · {MP}"}}
+      if(f==="raceDate"){const last=p.weeks[p.weeks.length-1];if(last&&last.days.some(x=>/race day/i.test(x))){last.days=last.days.map(x=>/race day/i.test(x)?"Easy":x);last.days[dow(toD(p.raceDate))]="RACE DAY\nGoal {GOAL} · {RACE}"}}
       if(msg)toast(msg);
     }
     touch(p);
@@ -2445,7 +2449,7 @@ async function openSharedLink(){
     const o=cleanImported(await decodePlan(m[1]));S.sharedPlan=o;
     const Pc=paces(o),miles=o.weeks.map(w=>+w.miles||0);
     modal(`<h3>Shared plan</h3><p><strong>${esc(o.name)}</strong>${o.athlete?" · "+esc(o.athlete):""}</p>
-      <p class="hint">${o.weeks.length} weeks to ${esc(fmtLong(toD(o.raceDate)))} · goal ${esc(o.goal)}${Pc?" ("+fmtSec(Pc.MP,1)+"/mi)":""} · peak ${Math.max(0,...miles)} mi</p>
+      <p class="hint">${o.weeks.length} weeks to ${esc(fmtLong(toD(o.raceDate)))} · goal ${esc(o.goal)}${Pc?" ("+fmtSec(Pc.RACE,1)+"/mi)":""} · peak ${Math.max(0,...miles)} mi</p>
       <p class="hint">Add it to the plans saved in this browser to view and edit it. Your changes won't affect the sender's copy.</p>
       <div class="acts"><button class="btn ghost" data-act="close">Not now</button><button class="btn primary" data-act="shared-add">Add to my plans</button></div>`);
   }catch(e){toast("That share link is incomplete. Ask for the link again.")}
